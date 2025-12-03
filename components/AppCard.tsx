@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppEntry } from '../types';
 import { calculateValuation, formatCurrency } from '../utils/valuation';
+import { isAdmin } from '../utils/adminConfig';
 
 interface AppCardProps {
   app: AppEntry;
@@ -8,12 +9,19 @@ interface AppCardProps {
   onLike: (e: React.MouseEvent, app: AppEntry) => void; // Now acts as onVote
   isLiked: boolean; // Kept for interface compatibility but not used for red heart anymore
   likeLabel: string; // "Market Value"
+  currentUserId?: string;
+  currentUserEmail?: string;
+  onEdit?: (app: AppEntry) => void;
+  onDelete?: (app: AppEntry) => void;
 }
 
-export const AppCard: React.FC<AppCardProps> = ({ app, onClick, onLike, isLiked, likeLabel }) => {
+export const AppCard: React.FC<AppCardProps> = ({ app, onClick, onLike, isLiked, likeLabel, currentUserId, currentUserEmail, onEdit, onDelete }) => {
   // Hot is now defined by number of votes (activity)
   const isHot = app.priceVotes.length >= 10;
   const valuation = calculateValuation(app.priceVotes);
+  const isOwner = currentUserId && app.user_id && currentUserId === app.user_id;
+  const isAdminUser = isAdmin(currentUserEmail, currentUserId);
+  const canManage = isOwner || isAdminUser;
 
   return (
     <div 
@@ -27,14 +35,36 @@ export const AppCard: React.FC<AppCardProps> = ({ app, onClick, onLike, isLiked,
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
           loading="lazy"
         />
-        <div className="absolute top-2 right-2 flex gap-2">
-          {isHot && (
-             <div className="bg-orange-500/90 backdrop-blur-md px-2 py-1 rounded text-xs font-bold text-white shadow-lg flex items-center gap-1 animate-pulse-slow">
-               🔥 HOT
-             </div>
-          )}
-          <div className="bg-black/60 backdrop-blur-md px-2 py-1 rounded text-xs font-medium text-white border border-white/10">
-            {app.category}
+        <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
+          <div>
+            {canManage && onEdit && onDelete && (
+              <div className="flex gap-1">
+                <button
+                  onClick={(e) => { e.stopPropagation(); onEdit(app); }}
+                  className="bg-blue-500/90 hover:bg-blue-600 backdrop-blur-md px-2 py-1 rounded text-xs font-medium text-white shadow-lg transition-colors flex items-center gap-1"
+                  title="수정"
+                >
+                  ✏️
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); onDelete(app); }}
+                  className="bg-red-500/90 hover:bg-red-600 backdrop-blur-md px-2 py-1 rounded text-xs font-medium text-white shadow-lg transition-colors flex items-center gap-1"
+                  title="삭제"
+                >
+                  🗑️
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flex gap-2">
+            {isHot && (
+              <div className="bg-orange-500/90 backdrop-blur-md px-2 py-1 rounded text-xs font-bold text-white shadow-lg flex items-center gap-1 animate-pulse-slow">
+                🔥 HOT
+              </div>
+            )}
+            <div className="bg-black/60 backdrop-blur-md px-2 py-1 rounded text-xs font-medium text-white border border-white/10">
+              {app.category}
+            </div>
           </div>
         </div>
       </div>

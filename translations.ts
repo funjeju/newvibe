@@ -1,4 +1,4 @@
-import { Category, RequestStatus } from './types';
+import { Category, RequestStatus, HelpStatus } from './types';
 
 export const categoryLabels = {
   ko: {
@@ -18,6 +18,17 @@ export const categoryLabels = {
     [Category.AI_TOOLS]: 'AI Tools',
     [Category.FINANCE]: 'Finance',
     [Category.LIFESTYLE]: 'Lifestyle'
+  }
+};
+
+export const helpStatusLabels = {
+  ko: {
+    [HelpStatus.HELP_NEEDED]: '🆘 도와주세요',
+    [HelpStatus.SOLVED]: '✅ 감사합니다'
+  },
+  en: {
+    [HelpStatus.HELP_NEEDED]: '🆘 HELP NEEDED',
+    [HelpStatus.SOLVED]: '✅ SOLVED'
   }
 };
 

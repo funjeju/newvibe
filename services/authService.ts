@@ -74,7 +74,8 @@ export const signInWithKakao = async (): Promise<{ error: AuthError | null }> =>
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'kakao',
     options: {
-      redirectTo: `${window.location.origin}`
+      redirectTo: `${window.location.origin}`,
+      scopes: 'profile_nickname profile_image' // account_email 제외
     }
   });
   

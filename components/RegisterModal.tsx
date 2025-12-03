@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { AppEntry, Category } from '../types';
 import { Button } from './Button';
 import { generateAppThumbnail } from '../services/geminiService';
+import { uploadImage, validateImageFile } from '../services/storageService';
 import { translations, categoryLabels } from '../translations';
 
 interface RegisterModalProps {
@@ -11,6 +12,8 @@ interface RegisterModalProps {
   apiKey: string | null;
   onOpenSettings: () => void;
   lang: 'ko' | 'en';
+  editMode?: boolean;
+  initialData?: AppEntry;
 }
 
 export const RegisterModal: React.FC<RegisterModalProps> = ({ 
@@ -19,7 +22,9 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
   onRegister,
   apiKey,
   onOpenSettings,
-  lang
+  lang,
+  editMode = false,
+  initialData
 }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -29,10 +34,34 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
   const [author, setAuthor] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const t = translations[lang].register;
   const cats = categoryLabels[lang];
+
+  // Load initial data in edit mode
+  useEffect(() => {
+    if (editMode && initialData) {
+      setName(initialData.name);
+      setDescription(initialData.description);
+      setCategory(initialData.category);
+      setTags(initialData.tags.join(', '));
+      setDemoUrl(initialData.demoUrl);
+      setAuthor(initialData.author);
+      setThumbnailUrl(initialData.thumbnailUrl);
+    } else if (!editMode) {
+      // Reset form when not in edit mode
+      setName('');
+      setDescription('');
+      setCategory(Category.PRODUCTIVITY);
+      setTags('');
+      setDemoUrl('');
+      setAuthor('');
+      setThumbnailUrl('');
+    }
+  }, [editMode, initialData, isOpen]);
 
   if (!isOpen) return null;
 
@@ -57,6 +86,34 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
     }
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // 파일 유효성 검사
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      setError(validation.error || '파일 업로드 실패');
+      return;
+    }
+
+    setError(null);
+    setIsUploading(true);
+
+    try {
+      const url = await uploadImage(file);
+      setThumbnailUrl(url);
+    } catch (err: any) {
+      setError(err.message || '이미지 업로드 중 오류가 발생했습니다');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !description || !demoUrl || !author) {
@@ -77,17 +134,22 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
       tags: tagList,
       demoUrl,
       author,
-      thumbnailUrl: finalThumbnail
+      thumbnailUrl: finalThumbnail,
+      user_id: editMode && initialData ? initialData.user_id : undefined,
+      priceVotes: editMode && initialData ? initialData.priceVotes : [],
+      comments: editMode && initialData ? initialData.comments : []
     });
     
-    // Reset form
-    setName('');
-    setDescription('');
-    setCategory(Category.PRODUCTIVITY);
-    setTags('');
-    setDemoUrl('');
-    setAuthor('');
-    setThumbnailUrl('');
+    // Reset form only if not in edit mode
+    if (!editMode) {
+      setName('');
+      setDescription('');
+      setCategory(Category.PRODUCTIVITY);
+      setTags('');
+      setDemoUrl('');
+      setAuthor('');
+      setThumbnailUrl('');
+    }
     onClose();
   };
 
@@ -98,7 +160,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
       <div className="relative bg-dark-card w-full max-w-2xl rounded-2xl border border-slate-700 shadow-2xl flex flex-col max-h-[90vh]">
         <div className="p-6 border-b border-slate-700 flex justify-between items-center">
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <span className="text-brand-500">✨</span> {t.title}
+            <span className="text-brand-500">{editMode ? '✏️' : '✨'}</span> {editMode ? (lang === 'ko' ? '앱 수정' : 'Edit App') : t.title}
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-white">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -191,25 +253,60 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
                   {thumbnailUrl ? (
                     <>
                       <img src={thumbnailUrl} alt="Preview" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                         <Button type="button" variant="secondary" onClick={handleGenerateThumbnail} isLoading={isGenerating}>{t.regenerate}</Button>
+                      <div className="absolute inset-0 bg-black/70 flex flex-col gap-2 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button 
+                          type="button" 
+                          variant="secondary" 
+                          onClick={handleUploadClick}
+                          isLoading={isUploading}
+                          className="text-xs"
+                        >
+                          📤 이미지 업로드
+                        </Button>
+                        <Button 
+                          type="button" 
+                          variant="secondary" 
+                          onClick={handleGenerateThumbnail} 
+                          isLoading={isGenerating}
+                          className="text-xs"
+                        >
+                          {t.regenerate}
+                        </Button>
                       </div>
                     </>
                   ) : (
                     <div className="text-center p-4">
                       <p className="text-slate-400 text-sm mb-3">{t.noThumbnail}</p>
-                      <Button 
-                        type="button" 
-                        variant="primary" 
-                        onClick={handleGenerateThumbnail}
-                        isLoading={isGenerating}
-                        className="text-xs"
-                      >
-                         {t.generate}
-                      </Button>
+                      <div className="flex flex-col gap-2">
+                        <Button 
+                          type="button" 
+                          variant="primary" 
+                          onClick={handleUploadClick}
+                          isLoading={isUploading}
+                          className="text-xs"
+                        >
+                          📤 이미지 업로드
+                        </Button>
+                        <Button 
+                          type="button" 
+                          variant="secondary" 
+                          onClick={handleGenerateThumbnail}
+                          isLoading={isGenerating}
+                          className="text-xs"
+                        >
+                          {t.generate}
+                        </Button>
+                      </div>
                       {!apiKey && <p className="text-xs text-red-400 mt-2">{t.requiresKey}</p>}
                     </div>
                   )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
                 </div>
               </div>
             </div>

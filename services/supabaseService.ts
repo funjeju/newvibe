@@ -1,5 +1,6 @@
 import { supabase, getUserSession } from '../lib/supabase';
-import { AppEntry, Comment, AppRequest, HelpRequest, Category, RequestStatus } from '../types';
+import { AppEntry, Comment, AppRequest, HelpRequest, Category, RequestStatus, HelpStatus } from '../types';
+import type { User } from '@supabase/supabase-js';
 
 // Helper function to convert DB row to AppEntry
 const dbToAppEntry = (row: any): AppEntry => ({
@@ -11,6 +12,7 @@ const dbToAppEntry = (row: any): AppEntry => ({
   thumbnailUrl: row.thumbnail_url,
   demoUrl: row.demo_url,
   author: row.author,
+  user_id: row.user_id,
   likes: row.likes || 0,
   priceVotes: [],
   comments: [],
@@ -23,9 +25,17 @@ const dbToAppRequest = (row: any): AppRequest => ({
   title: row.title,
   description: row.description,
   author: row.author,
+  user_id: row.user_id,
   votes: row.votes || 0,
   status: row.status as RequestStatus,
-  createdAt: new Date(row.created_at).getTime()
+  createdAt: new Date(row.created_at).getTime(),
+  developer_id: row.developer_id,
+  developer_name: row.developer_name,
+  development_started_at: row.development_started_at ? new Date(row.development_started_at).getTime() : undefined,
+  developers: row.developers || [],
+  linked_app_id: row.linked_app_id,
+  reference_images: row.reference_images || [],
+  reference_urls: row.reference_urls || []
 });
 
 // Helper function to convert DB row to HelpRequest
@@ -37,8 +47,12 @@ const dbToHelpRequest = (row: any): HelpRequest => ({
   tags: row.tags || [],
   thumbnailUrl: row.thumbnail_url,
   author: row.author,
+  user_id: row.user_id,
+  status: row.status as HelpStatus || HelpStatus.HELP_NEEDED,
   sourceUrl: row.source_url,
   codeSnippet: row.code_snippet,
+  errorMessage: row.error_message,
+  attachmentUrl: row.attachment_url,
   comments: [],
   createdAt: new Date(row.created_at).getTime()
 });
@@ -85,7 +99,8 @@ export const createApp = async (app: Omit<AppEntry, 'id' | 'likes' | 'createdAt'
       tags: app.tags,
       thumbnail_url: app.thumbnailUrl,
       demo_url: app.demoUrl,
-      author: app.author
+      author: app.author,
+      user_id: app.user_id
     })
     .select()
     .single();
@@ -93,6 +108,38 @@ export const createApp = async (app: Omit<AppEntry, 'id' | 'likes' | 'createdAt'
   if (error) throw error;
   
   return dbToAppEntry(data);
+};
+
+export const updateApp = async (appId: string, updates: Partial<Omit<AppEntry, 'id' | 'likes' | 'createdAt' | 'priceVotes' | 'comments'>>): Promise<AppEntry> => {
+  const updateData: any = {};
+  
+  if (updates.name !== undefined) updateData.name = updates.name;
+  if (updates.description !== undefined) updateData.description = updates.description;
+  if (updates.category !== undefined) updateData.category = updates.category;
+  if (updates.tags !== undefined) updateData.tags = updates.tags;
+  if (updates.thumbnailUrl !== undefined) updateData.thumbnail_url = updates.thumbnailUrl;
+  if (updates.demoUrl !== undefined) updateData.demo_url = updates.demoUrl;
+  if (updates.author !== undefined) updateData.author = updates.author;
+  
+  const { data, error } = await supabase
+    .from('apps')
+    .update(updateData)
+    .eq('id', appId)
+    .select()
+    .single();
+  
+  if (error) throw error;
+  
+  return dbToAppEntry(data);
+};
+
+export const deleteApp = async (appId: string): Promise<void> => {
+  const { error } = await supabase
+    .from('apps')
+    .delete()
+    .eq('id', appId);
+  
+  if (error) throw error;
 };
 
 // ============ APP REQUESTS ============
@@ -119,6 +166,28 @@ export const createAppRequest = async (request: { title: string; description: st
   
   // Auto-vote for the creator
   await toggleRequestVote(data.id, true);
+  
+  return dbToAppRequest(data);
+};
+
+export const updateAppRequest = async (requestId: string, updates: Partial<AppRequest>): Promise<AppRequest> => {
+  const updateData: any = {};
+  
+  if (updates.status !== undefined) updateData.status = updates.status;
+  if (updates.developer_id !== undefined) updateData.developer_id = updates.developer_id;
+  if (updates.developer_name !== undefined) updateData.developer_name = updates.developer_name;
+  if (updates.development_started_at !== undefined) updateData.development_started_at = new Date(updates.development_started_at).toISOString();
+  if (updates.developers !== undefined) updateData.developers = updates.developers;
+  if (updates.linked_app_id !== undefined) updateData.linked_app_id = updates.linked_app_id;
+  
+  const { data, error } = await supabase
+    .from('app_requests')
+    .update(updateData)
+    .eq('id', requestId)
+    .select()
+    .single();
+  
+  if (error) throw error;
   
   return dbToAppRequest(data);
 };
@@ -154,8 +223,12 @@ export const createHelpRequest = async (request: any): Promise<HelpRequest> => {
       tags: request.tags,
       thumbnail_url: request.thumbnailUrl,
       author: request.author,
+      user_id: request.user_id,
+      status: HelpStatus.HELP_NEEDED,
       source_url: request.sourceUrl,
-      code_snippet: request.codeSnippet
+      code_snippet: request.codeSnippet,
+      error_message: request.errorMessage,
+      attachment_url: request.attachmentUrl
     })
     .select()
     .single();
@@ -163,6 +236,49 @@ export const createHelpRequest = async (request: any): Promise<HelpRequest> => {
   if (error) throw error;
   
   return dbToHelpRequest(data);
+};
+
+export const updateHelpRequest = async (requestId: string, updates: Partial<any>): Promise<HelpRequest> => {
+  const updateData: any = {};
+  
+  if (updates.appName !== undefined) updateData.app_name = updates.appName;
+  if (updates.description !== undefined) updateData.description = updates.description;
+  if (updates.category !== undefined) updateData.category = updates.category;
+  if (updates.tags !== undefined) updateData.tags = updates.tags;
+  if (updates.thumbnailUrl !== undefined) updateData.thumbnail_url = updates.thumbnailUrl;
+  if (updates.sourceUrl !== undefined) updateData.source_url = updates.sourceUrl;
+  if (updates.codeSnippet !== undefined) updateData.code_snippet = updates.codeSnippet;
+  if (updates.errorMessage !== undefined) updateData.error_message = updates.errorMessage;
+  if (updates.attachmentUrl !== undefined) updateData.attachment_url = updates.attachmentUrl;
+  
+  const { data, error } = await supabase
+    .from('help_requests')
+    .update(updateData)
+    .eq('id', requestId)
+    .select()
+    .single();
+  
+  if (error) throw error;
+  
+  return dbToHelpRequest(data);
+};
+
+export const deleteHelpRequest = async (requestId: string): Promise<void> => {
+  const { error } = await supabase
+    .from('help_requests')
+    .delete()
+    .eq('id', requestId);
+  
+  if (error) throw error;
+};
+
+export const deleteAppRequest = async (requestId: string): Promise<void> => {
+  const { error } = await supabase
+    .from('app_requests')
+    .delete()
+    .eq('id', requestId);
+  
+  if (error) throw error;
 };
 
 // ============ COMMENTS ============
@@ -350,5 +466,56 @@ export const toggleRequestVote = async (requestId: string, isVoted: boolean): Pr
     // Increment votes count
     await supabase.rpc('increment_request_votes', { req_id: requestId });
   }
+};
+
+// ========================================
+// API Key Management (사용자별 API 키 관리)
+// ========================================
+
+export const saveUserApiKey = async (apiKey: string): Promise<void> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('로그인이 필요합니다.');
+
+  const { error } = await supabase
+    .from('user_api_keys')
+    .upsert({
+      user_id: user.id,
+      api_key: apiKey,
+      updated_at: new Date().toISOString()
+    }, {
+      onConflict: 'user_id'
+    });
+
+  if (error) throw error;
+};
+
+export const getUserApiKey = async (): Promise<string | null> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from('user_api_keys')
+    .select('api_key')
+    .eq('user_id', user.id)
+    .single();
+
+  if (error) {
+    if (error.code === 'PGRST116') return null; // No rows returned
+    throw error;
+  }
+
+  return data?.api_key || null;
+};
+
+export const deleteUserApiKey = async (): Promise<void> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('로그인이 필요합니다.');
+
+  const { error } = await supabase
+    .from('user_api_keys')
+    .delete()
+    .eq('user_id', user.id);
+
+  if (error) throw error;
 };
 

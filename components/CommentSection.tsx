@@ -36,33 +36,42 @@ const CommentForm: React.FC<{
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-      <div className="flex gap-3">
-        <input
-          type="text"
-          placeholder={labels.nickname}
-          value={author}
-          onChange={(e) => setAuthor(e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-1 focus:ring-brand-500 outline-none w-1/3"
-          required
-        />
-        <input
-          type="text"
-          placeholder={labels.placeholder}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          autoFocus={autoFocus}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-1 focus:ring-brand-500 outline-none flex-1"
-          required
-        />
+    <form onSubmit={handleSubmit} className="mt-4 space-y-3 bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+      <div className="space-y-3">
+        <div>
+          <label className="block text-xs font-medium text-slate-400 mb-1">
+            {labels.nickname}
+          </label>
+          <input
+            type="text"
+            placeholder={labels.nickname}
+            value={author}
+            onChange={(e) => setAuthor(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-brand-500 outline-none"
+            required
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-400 mb-1">
+            {labels.placeholder}
+          </label>
+          <textarea
+            placeholder={labels.placeholder}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoFocus={autoFocus}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-brand-500 outline-none resize-none min-h-[120px]"
+            required
+          />
+        </div>
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel} className="text-xs py-1 px-3">
+          <Button type="button" variant="ghost" onClick={onCancel} className="text-sm">
             {labels.cancel}
           </Button>
         )}
-        <Button type="submit" variant="primary" className="text-xs py-1 px-3">
+        <Button type="submit" variant="primary" className="text-sm">
           {labels.post}
         </Button>
       </div>
@@ -133,13 +142,10 @@ const CommentItem: React.FC<{
 
 export const CommentSection: React.FC<CommentSectionProps> = ({ comments, onAddComment, labels }) => {
   return (
-    <div className="w-full bg-slate-900/50 p-6 rounded-xl border border-slate-700/50 mt-6">
-      <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-        <svg className="w-5 h-5 text-brand-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-        </svg>
-        {labels.title} <span className="text-slate-500 text-sm font-normal">({comments.reduce((acc, c) => acc + 1 + countReplies(c), 0)})</span>
-      </h3>
+    <div className="w-full bg-slate-900/50 p-6 rounded-xl border border-slate-700/50">
+      <div className="text-sm text-slate-400 mb-4">
+        💬 {labels.title} <span className="text-slate-500">({comments.reduce((acc, c) => acc + 1 + countReplies(c), 0)})</span>
+      </div>
       
       <div className="mb-6">
         <CommentForm onSubmit={(text, author) => onAddComment(text, author, null)} labels={labels} />

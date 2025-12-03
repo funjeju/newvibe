@@ -9,14 +9,16 @@ interface AICuratorProps {
   apiKey: string | null;
   onOpenSettings: () => void;
   lang: 'ko' | 'en';
+  onAppClick: (app: AppEntry) => void;
 }
 
 interface Message {
   role: 'user' | 'model';
   text: string;
+  recommendedApps?: AppEntry[];
 }
 
-export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettings, lang }) => {
+export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettings, lang, onAppClick }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -70,8 +72,12 @@ export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettin
 
         Task: Recommend the most suitable apps from the list based on the user's request. 
         If the user asks for something not in the list, suggest the closest match or say you don't have it.
-        Keep the response concise, friendly, and engaging. 
-        Format your response as a helpful assistant.
+        Keep the response concise, friendly, and engaging.
+        
+        IMPORTANT: In your response, when you mention an app name, write it EXACTLY as it appears in the list above, surrounded by [[ and ]]. 
+        For example: "I recommend [[NeonTasker]] for your productivity needs."
+        
+        This helps me identify which apps you're recommending.
       `;
 
       const response = await ai.models.generateContent({
@@ -79,7 +85,29 @@ export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettin
         contents: prompt,
       });
 
-      setMessages(prev => [...prev, { role: 'model', text: response.text || "Sorry, I couldn't generate a response." }]);
+      const responseText = response.text || "Sorry, I couldn't generate a response.";
+      
+      // Extract app names from [[AppName]] pattern
+      const appNamePattern = /\[\[(.+?)\]\]/g;
+      const matches = [...responseText.matchAll(appNamePattern)];
+      const recommendedAppNames = matches.map(m => m[1]);
+      
+      // Find the actual app objects
+      const recommendedApps = apps.filter(app => 
+        recommendedAppNames.some(name => 
+          app.name.toLowerCase().includes(name.toLowerCase()) || 
+          name.toLowerCase().includes(app.name.toLowerCase())
+        )
+      );
+      
+      // Remove the [[ ]] markers from the text
+      const cleanText = responseText.replace(appNamePattern, '$1');
+
+      setMessages(prev => [...prev, { 
+        role: 'model', 
+        text: cleanText,
+        recommendedApps: recommendedApps.length > 0 ? recommendedApps : undefined
+      }]);
 
     } catch (error) {
       console.error(error);
@@ -123,7 +151,7 @@ export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettin
           
           <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar bg-dark-bg/50">
             {messages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div key={idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                 <div 
                   className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm ${
                     msg.role === 'user' 
@@ -133,6 +161,39 @@ export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettin
                 >
                   {msg.text}
                 </div>
+                {msg.recommendedApps && msg.recommendedApps.length > 0 && (
+                  <div className="mt-2 space-y-2 w-full max-w-[85%]">
+                    {msg.recommendedApps.map(app => (
+                      <button
+                        key={app.id}
+                        onClick={() => {
+                          onAppClick(app);
+                          setIsOpen(false);
+                        }}
+                        className="w-full bg-gradient-to-r from-brand-500/20 to-purple-500/20 hover:from-brand-500/30 hover:to-purple-500/30 border border-brand-500/50 rounded-lg p-3 text-left transition-all group"
+                      >
+                        <div className="flex items-center gap-3">
+                          <img 
+                            src={app.thumbnailUrl} 
+                            alt={app.name}
+                            className="w-10 h-10 rounded object-cover"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="font-semibold text-white text-sm group-hover:text-brand-300 transition-colors">
+                              {app.name}
+                            </div>
+                            <div className="text-xs text-slate-400 truncate">
+                              {app.category}
+                            </div>
+                          </div>
+                          <svg className="w-5 h-5 text-brand-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                          </svg>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             {isThinking && (
@@ -155,7 +216,7 @@ export const AICurator: React.FC<AICuratorProps> = ({ apps, apiKey, onOpenSettin
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={t.placeholder}
-                className="flex-1 bg-dark-bg border border-slate-600 rounded-full px-4 py-2 text-sm text-white focus:ring-1 focus:ring-brand-500 outline-none"
+                className="flex-1 bg-slate-700 border border-slate-600 rounded-full px-4 py-2 text-sm text-white placeholder:text-slate-400 focus:ring-1 focus:ring-brand-500 outline-none"
               />
               <Button type="submit" variant="primary" className="rounded-full w-10 h-10 p-0 flex items-center justify-center" disabled={isThinking || !input.trim()}>
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
